@@ -1,0 +1,17 @@
+<div class="articles-list">
+  {% for article in articles %}
+    <article class="article-row">
+      <a class="article-title" href="{% url 'news:article_detail' article.id %}">{{ article.title }}</a>
+      <div class="article-meta">
+        <span>{{ article.source|default:"Fonte desconhecida" }}</span>
+        {% if article.country %}<span>{{ article.country }}</span>{% endif %}
+        {% if article.region %}<span>{{ article.region }}</span>{% endif %}
+        {% if article.published_at %}<time>{{ article.published_at|date:"d/m/Y" }}</time>{% endif %}
+        <span>Score {{ article.relevance_score|floatformat:0 }}</span>
+      </div>
+      <p>{{ article.summary|default:article.body|truncatechars:320 }}</p>
+    </article>
+  {% empty %}
+    <p class="muted">Nenhuma noticia salva ainda.</p>
+  {% endfor %}
+</div>

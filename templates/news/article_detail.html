@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}{{ article.title }}{% endblock %}
+
+{% block content %}
+<article class="detail">
+  <a href="{% url 'news:index' %}" class="back-link">Voltar</a>
+  <h1>{{ article.title }}</h1>
+  <div class="article-meta">
+    <span>{{ article.source|default:"Fonte desconhecida" }}</span>
+    {% if article.country %}<span>{{ article.country }}</span>{% endif %}
+    {% if article.region %}<span>{{ article.region }}</span>{% endif %}
+    {% if article.published_at %}<time>{{ article.published_at|date:"d/m/Y H:i" }}</time>{% endif %}
+  </div>
+  {% if article.body %}
+    <p class="body-text">{{ article.body|linebreaksbr }}</p>
+  {% else %}
+    <p class="body-text">{{ article.summary }}</p>
+  {% endif %}
+  <a class="external-link" href="{{ article.url }}" target="_blank" rel="noopener">Abrir noticia original</a>
+</article>
+{% endblock %}

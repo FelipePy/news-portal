@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}Busca de noticias{% endblock %}
+
+{% block content %}
+<section class="toolbar">
+  <form method="post" class="search-form">
+    {% csrf_token %}
+    <div class="field wide">
+      {{ form.query.label_tag }}
+      {{ form.query }}
+    </div>
+    <div class="field compact">
+      {{ form.start_year.label_tag }}
+      {{ form.start_year }}
+    </div>
+    <div class="field compact">
+      {{ form.end_year.label_tag }}
+      {{ form.end_year }}
+    </div>
+    <button type="submit">Iniciar busca</button>
+    {% if form.errors %}
+      <div class="form-errors">{{ form.errors }}</div>
+    {% endif %}
+  </form>
+</section>
+
+<section class="split">
+  <aside class="jobs-panel">
+    <h1>Buscas</h1>
+    {% for job in jobs %}
+      <article class="job">
+        <div>
+          <strong>{{ job.query }}</strong>
+          <span>{{ job.start_year }}{% if job.end_year != job.start_year %}-{{ job.end_year }}{% endif %}</span>
+        </div>
+        <div class="job-meta">
+          <span class="status status-{{ job.status }}">{{ job.get_status_display }}</span>
+          <span>{{ job.found_count }} noticias</span>
+        </div>
+        {% if job.status == "running" or job.status == "pending" %}
+          <form method="post" action="{% url 'news:cancel_job' job.id %}">
+            {% csrf_token %}
+            <button class="secondary" type="submit">Cancelar</button>
+          </form>
+        {% endif %}
+      </article>
+    {% empty %}
+      <p class="muted">Nenhuma busca iniciada.</p>
+    {% endfor %}
+  </aside>
+
+  <section class="results-panel">
+    <form method="get" class="local-search">
+      <input name="q" value="{{ local_query }}" placeholder="Buscar nas noticias salvas">
+      <button type="submit">Filtrar</button>
+    </form>
+    <div id="articles" data-refresh-url="{% url 'news:articles_partial' %}?q={{ local_query|urlencode }}">
+      {% include "news/partials/article_list.html" with articles=articles %}
+    </div>
+  </section>
+</section>
+
+<script>
+  window.setInterval(async () => {
+    if (document.visibilityState !== "visible") return;
+    const target = document.getElementById("articles");
+    if (!target) return;
+    const response = await fetch(target.dataset.refreshUrl, {headers: {"X-Requested-With": "fetch"}});
+    if (response.ok) {
+      target.innerHTML = await response.text();
+    }
+  }, 10000);
+</script>
+{% endblock %}
