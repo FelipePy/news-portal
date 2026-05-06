@@ -19,6 +19,7 @@ from rapidfuzz import fuzz
 
 from news.models import Article, ScrapeLog, SearchJob
 
+from .fetcher import ResponsibleFetcher
 from .sources import NEWS_SITES, NewsSite, google_news_search_urls
 
 REQUEST_TIMEOUT = 15
@@ -32,6 +33,7 @@ REQUEST_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8,es;q=0.7",
 }
+FETCHER = ResponsibleFetcher()
 
 
 def run_search_job(job_id: int) -> None:
@@ -74,6 +76,7 @@ def _search_google_news(job: SearchJob, client: httpx.Client) -> None:
             continue
 
         feed = feedparser.parse(response.text)
+        _log(job, "info", f"Feed Google News lido com {len(feed.entries)} entradas.")
         for entry in feed.entries[:100]:
             if _is_cancelled(job):
                 return
@@ -128,10 +131,8 @@ def _save_entry(job: SearchJob, client: httpx.Client, entry: Any, site: NewsSite
     summary = _entry_get(entry, "summary")
     summary_text = _clean_html_text(summary)
     url = _resolve_article_url(client, discovered_url)
-    if _is_google_news_url(url):
-        return
+    body = "" if _is_google_news_url(url) else _extract_body(job, client, url)
 
-    body = _extract_body(client, url)
     text_for_score = " ".join([title, summary_text, body])
     if not _has_exact_query(job.query, text_for_score):
         return
@@ -143,6 +144,8 @@ def _save_entry(job: SearchJob, client: httpx.Client, entry: Any, site: NewsSite
     matched_site = site or _site_for_url(url)
     body_preview = body[:600].strip()
     article_summary = summary_text[:600] or body_preview
+    source = _entry_source_title(entry) if _is_google_news_url(url) else ""
+    source = source or (matched_site.name if matched_site else _source_from_url(url))
 
     try:
         article, created = Article.objects.update_or_create(
@@ -152,7 +155,7 @@ def _save_entry(job: SearchJob, client: httpx.Client, entry: Any, site: NewsSite
                 "title": _clean_text(title)[:500],
                 "summary": article_summary,
                 "body": body,
-                "source": matched_site.name if matched_site else _source_from_url(url),
+                "source": source,
                 "region": matched_site.region if matched_site else "",
                 "country": matched_site.country if matched_site else "",
                 "published_at": published_at,
@@ -167,22 +170,15 @@ def _save_entry(job: SearchJob, client: httpx.Client, entry: Any, site: NewsSite
         _log(job, "info", f"Noticia encontrada: {article.title}")
 
 
-def _extract_body(client: httpx.Client, url: str) -> str:
+def _extract_body(job: SearchJob, client: httpx.Client, url: str) -> str:
     try:
-        downloaded = trafilatura.fetch_url(url)
-        if downloaded:
-            extracted = _extract_from_html(downloaded, url)
-            if _looks_like_article_text(extracted):
-                return extracted
-    except Exception:
-        pass
-
-    try:
-        response = client.get(url, headers=REQUEST_HEADERS)
-        response.raise_for_status()
+        response = FETCHER.get(client, url, headers=REQUEST_HEADERS, job=job, log=_log)
+        if response is None:
+            return ""
         extracted = _extract_from_html(response.text, str(response.url))
         return extracted if _looks_like_article_text(extracted) else ""
-    except Exception:
+    except Exception as exc:
+        _log(job, "warning", f"Falha ao baixar corpo da noticia em {url}: {exc}")
         return ""
 
 
@@ -291,6 +287,13 @@ def _entry_get(entry: Any, key: str) -> str:
     if isinstance(entry, dict):
         return str(entry.get(key, "") or "")
     return str(getattr(entry, key, "") or "")
+
+
+def _entry_source_title(entry: Any) -> str:
+    source = entry.get("source") if isinstance(entry, dict) else getattr(entry, "source", None)
+    if isinstance(source, dict):
+        return str(source.get("title", "") or source.get("href", "") or "")
+    return str(getattr(source, "title", "") or getattr(source, "href", "") or "")
 
 
 def _site_for_url(url: str) -> NewsSite | None:

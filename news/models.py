@@ -46,9 +46,9 @@ class Article(models.Model):
             models.UniqueConstraint(fields=["job", "url"], name="unique_article_url_per_job"),
         ]
         indexes = [
-            models.Index(fields=["source"]),
-            models.Index(fields=["published_at"]),
-            models.Index(fields=["relevance_score"]),
+            models.Index(fields=["source"], name="news_articl_source_884bb2_idx"),
+            models.Index(fields=["published_at"], name="news_articl_publish_44c681_idx"),
+            models.Index(fields=["relevance_score"], name="news_articl_relevan_d8054c_idx"),
         ]
 
     def __str__(self) -> str:
@@ -63,3 +63,24 @@ class ScrapeLog(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class DomainAccessState(models.Model):
+    domain = models.CharField(max_length=255, unique=True)
+    robots_txt_url = models.URLField(max_length=1200, blank=True)
+    robots_txt_content = models.TextField(blank=True)
+    robots_fetched_at = models.DateTimeField(null=True, blank=True)
+    crawl_delay = models.FloatField(null=True, blank=True)
+    last_requested_at = models.DateTimeField(null=True, blank=True)
+    blocked_until = models.DateTimeField(null=True, blank=True)
+    last_status_code = models.PositiveIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["domain"]
+        indexes = [
+            models.Index(fields=["domain"], name="news_domain_domain_6e8b2b_idx"),
+            models.Index(fields=["blocked_until"], name="news_domain_blocked_9c4a0a_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return self.domain

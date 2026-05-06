@@ -26,6 +26,8 @@ A primeira versao usa duas estrategias:
 
 Os portais configurados ficam em `news/services/sources.py`.
 
+Para reduzir risco de bloqueio dos portais, o download do corpo das noticias passa por uma camada de requisicoes responsaveis. Essa camada consulta e cacheia `robots.txt` por dominio no SQLite, respeita `Crawl-delay` quando informado, aplica um intervalo minimo padrao entre acessos ao mesmo dominio e usa backoff temporario quando recebe respostas como `429`, `403` ou erros `5xx`.
+
 America do Sul:
 
 - G1
@@ -122,9 +124,10 @@ poetry run python manage.py scrape_news "el nino" --from-year 2023
 3. A busca roda em uma thread em background.
 4. O scraper consulta Google News RSS e GDELT.
 5. Para cada link encontrado, o projeto tenta extrair o corpo da noticia.
-6. A noticia recebe um score de relevancia.
-7. Noticias relevantes sao salvas em SQLite.
-8. O front atualiza a lista periodicamente sem bloquear a navegacao.
+6. Antes de baixar o corpo, o projeto verifica a politica do dominio e respeita `robots.txt`, delay e backoff.
+7. A noticia recebe um score de relevancia.
+8. Noticias relevantes sao salvas em SQLite.
+9. O front atualiza a lista periodicamente sem bloquear a navegacao.
 
 ## Limitacoes Da Primeira Versao
 
