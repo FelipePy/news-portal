@@ -1,0 +1,14 @@
+<div class="log-list">
+  {% for log in logs %}
+    <article class="log-row log-{{ log.level }}">
+      <div class="log-meta">
+        <time>{{ log.created_at|date:"H:i:s" }}</time>
+        <span>{{ log.job.query }}</span>
+        <strong>{{ log.level }}</strong>
+      </div>
+      <p>{{ log.message }}</p>
+    </article>
+  {% empty %}
+    <p class="muted">Nenhum log registrado ainda.</p>
+  {% endfor %}
+</div>
