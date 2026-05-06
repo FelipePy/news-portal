@@ -1,0 +1,22 @@
+{% for job in jobs %}
+  <article class="job{% if selected_job_id == job.id %} is-selected{% endif %}">
+    <a class="job-link" href="?job={{ job.id }}{% if local_query %}&q={{ local_query|urlencode }}{% endif %}">
+      <div class="job-main">
+        <strong>{{ job.query }}</strong>
+        <span>{{ job.start_year }}{% if job.end_year != job.start_year %}-{{ job.end_year }}{% endif %}</span>
+      </div>
+      <div class="job-meta">
+        <span class="status status-{{ job.status }}">{{ job.get_status_display }}</span>
+        <span>{{ job.found_count }} noticias</span>
+      </div>
+    </a>
+    {% if job.status == "running" or job.status == "pending" %}
+      <form method="post" action="{% url 'news:cancel_job' job.id %}" class="cancel-form">
+        {% csrf_token %}
+        <button class="secondary" type="submit">Cancelar</button>
+      </form>
+    {% endif %}
+  </article>
+{% empty %}
+  <p class="muted">Nenhuma busca iniciada.</p>
+{% endfor %}

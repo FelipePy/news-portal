@@ -27,49 +27,130 @@
 
 <section class="split">
   <aside class="jobs-panel">
-    <h1>Buscas</h1>
-    {% for job in jobs %}
-      <article class="job">
-        <div>
-          <strong>{{ job.query }}</strong>
-          <span>{{ job.start_year }}{% if job.end_year != job.start_year %}-{{ job.end_year }}{% endif %}</span>
-        </div>
-        <div class="job-meta">
-          <span class="status status-{{ job.status }}">{{ job.get_status_display }}</span>
-          <span>{{ job.found_count }} noticias</span>
-        </div>
-        {% if job.status == "running" or job.status == "pending" %}
-          <form method="post" action="{% url 'news:cancel_job' job.id %}">
-            {% csrf_token %}
-            <button class="secondary" type="submit">Cancelar</button>
-          </form>
-        {% endif %}
-      </article>
-    {% empty %}
-      <p class="muted">Nenhuma busca iniciada.</p>
-    {% endfor %}
+    <div class="panel-heading">
+      <h1>Buscas</h1>
+      {% if selected_job %}
+        <a href="{% url 'news:index' %}{% if local_query %}?q={{ local_query|urlencode }}{% endif %}">Todas</a>
+      {% endif %}
+    </div>
+    <div id="jobs" class="jobs-list" data-refresh-url="{% url 'news:jobs_partial' %}?job={{ selected_job_id|urlencode }}{% if local_query %}&q={{ local_query|urlencode }}{% endif %}">
+      {% include "news/partials/job_list.html" with jobs=jobs selected_job_id=selected_job_id local_query=local_query %}
+    </div>
   </aside>
 
   <section class="results-panel">
-    <form method="get" class="local-search">
-      <input name="q" value="{{ local_query }}" placeholder="Buscar nas noticias salvas">
-      <button type="submit">Filtrar</button>
-    </form>
-    <div id="articles" data-refresh-url="{% url 'news:articles_partial' %}?q={{ local_query|urlencode }}">
-      {% include "news/partials/article_list.html" with articles=articles %}
+    <div class="results-controls">
+      <form method="get" class="local-search">
+        {% if selected_job %}<input type="hidden" name="job" value="{{ selected_job.id }}">{% endif %}
+        <input name="q" value="{{ local_query }}" placeholder="Buscar nas noticias salvas">
+        <button type="submit">Filtrar</button>
+      </form>
+      <div class="refresh-controls">
+        <button type="button" id="refresh-now">Atualizar</button>
+        <label for="refresh-interval">Auto</label>
+        <select id="refresh-interval">
+          <option value="0">Desligado</option>
+          <option value="5000">5s</option>
+          <option value="10000" selected>10s</option>
+          <option value="30000">30s</option>
+          <option value="60000">1min</option>
+        </select>
+      </div>
+    </div>
+    {% if selected_job %}
+      <div class="active-filter">
+        <span>Filtro: {{ selected_job.query }} ({{ selected_job.start_year }}{% if selected_job.end_year != selected_job.start_year %}-{{ selected_job.end_year }}{% endif %})</span>
+        <a href="{% url 'news:index' %}{% if local_query %}?q={{ local_query|urlencode }}{% endif %}">Remover</a>
+      </div>
+    {% endif %}
+
+    <div class="tabs" role="tablist" aria-label="Resultados da busca">
+      <button type="button" class="tab-button is-active" id="tab-articles" data-tab-target="articles-tab" role="tab" aria-controls="articles-tab" aria-selected="true">Notícias</button>
+      <button type="button" class="tab-button" id="tab-logs" data-tab-target="logs-tab" role="tab" aria-controls="logs-tab" aria-selected="false">Logs</button>
+    </div>
+
+    <div class="tab-panels">
+      <section class="tab-panel is-active" id="articles-tab" role="tabpanel" aria-labelledby="tab-articles">
+        <div id="articles" data-refresh-url="{% url 'news:articles_partial' %}?job={{ selected_job_id|urlencode }}{% if local_query %}&q={{ local_query|urlencode }}{% endif %}">
+          {% include "news/partials/article_list.html" with articles=articles %}
+        </div>
+      </section>
+
+      <section class="tab-panel" id="logs-tab" role="tabpanel" aria-labelledby="tab-logs" hidden>
+        <div class="logs-heading">
+          <h2>Logs</h2>
+          {% if selected_job %}
+            <span>{{ selected_job.query }}</span>
+          {% else %}
+            <span>Recentes</span>
+          {% endif %}
+        </div>
+        <div id="logs" data-refresh-url="{% url 'news:logs_partial' %}?job={{ selected_job_id|urlencode }}">
+          {% include "news/partials/log_list.html" with logs=logs selected_job=selected_job %}
+        </div>
+      </section>
     </div>
   </section>
 </section>
 
 <script>
-  window.setInterval(async () => {
+  let refreshTimer = null;
+  const refreshInterval = document.getElementById("refresh-interval");
+  const refreshNow = document.getElementById("refresh-now");
+  const tabButtons = Array.from(document.querySelectorAll(".tab-button"));
+  const tabPanels = Array.from(document.querySelectorAll(".tab-panel"));
+
+  async function refreshTarget(id) {
     if (document.visibilityState !== "visible") return;
-    const target = document.getElementById("articles");
+    const target = document.getElementById(id);
     if (!target) return;
     const response = await fetch(target.dataset.refreshUrl, {headers: {"X-Requested-With": "fetch"}});
     if (response.ok) {
       target.innerHTML = await response.text();
     }
-  }, 10000);
+  }
+
+  function refreshAll() {
+    refreshTarget("jobs");
+    refreshTarget("articles");
+    refreshTarget("logs");
+  }
+
+  function activateTab(targetId) {
+    tabButtons.forEach((button) => {
+      const isActive = button.dataset.tabTarget === targetId;
+      button.classList.toggle("is-active", isActive);
+      button.setAttribute("aria-selected", String(isActive));
+    });
+    tabPanels.forEach((panel) => {
+      const isActive = panel.id === targetId;
+      panel.classList.toggle("is-active", isActive);
+      panel.hidden = !isActive;
+    });
+    window.localStorage.setItem("newsActiveTab", targetId);
+  }
+
+  function scheduleRefresh() {
+    if (refreshTimer) window.clearInterval(refreshTimer);
+    const interval = Number(refreshInterval.value);
+    window.localStorage.setItem("newsRefreshInterval", String(interval));
+    if (interval > 0) {
+      refreshTimer = window.setInterval(refreshAll, interval);
+    }
+  }
+
+  const savedInterval = window.localStorage.getItem("newsRefreshInterval");
+  if (savedInterval !== null) {
+    refreshInterval.value = savedInterval;
+  }
+
+  tabButtons.forEach((button) => {
+    button.addEventListener("click", () => activateTab(button.dataset.tabTarget));
+  });
+  activateTab(window.localStorage.getItem("newsActiveTab") || "articles-tab");
+
+  refreshNow.addEventListener("click", refreshAll);
+  refreshInterval.addEventListener("change", scheduleRefresh);
+  scheduleRefresh();
 </script>
 {% endblock %}

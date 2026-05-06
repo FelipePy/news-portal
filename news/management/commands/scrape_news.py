@@ -1,3 +1,5 @@
+import logging
+
 from django.core.management.base import BaseCommand, CommandError
 
 from news.models import SearchJob
@@ -24,6 +26,21 @@ class Command(BaseCommand):
             end_year=end_year,
         )
         self.stdout.write(f"Busca #{job.id} iniciada.")
-        run_search_job(job.id)
+
+        logger = logging.getLogger("news.scraper")
+        handler = logging.StreamHandler(self.stdout)
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s", "%H:%M:%S"))
+        previous_level = logger.level
+        previous_propagate = logger.propagate
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+        logger.propagate = False
+        try:
+            run_search_job(job.id)
+        finally:
+            logger.removeHandler(handler)
+            logger.setLevel(previous_level)
+            logger.propagate = previous_propagate
+
         job.refresh_from_db()
         self.stdout.write(f"Status: {job.status}. Noticias encontradas: {job.found_count}.")
